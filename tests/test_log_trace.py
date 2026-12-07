@@ -12,7 +12,7 @@ from taskboard37_api.logging_config import configure_logging
 
 
 def _lines(capsys) -> list[dict]:
-    return [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.strip()]
+    return [json.loads(x) for x in capsys.readouterr().err.splitlines() if x.strip()]
 
 
 def test_log_line_in_span_carries_span_ids(capsys) -> None:

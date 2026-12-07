@@ -11,7 +11,8 @@ def test_health_returns_ok(client: TestClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_ready_returns_ready(client: TestClient) -> None:
+def test_ready_returns_ready(client: TestClient, task_store: object) -> None:
+    task_store.ping()  # type: ignore[attr-defined]  # the database answers
     response = client.get("/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}

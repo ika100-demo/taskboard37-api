@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+from typing import Annotated
 
-from fastapi import FastAPI
-from fastapi.responses import Response
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse, Response
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
 from . import __version__
+from .db import StorageUnavailable
 from .logging_config import configure_logging
 from .metrics import MetricsMiddleware
+from .tasks import TaskStore, get_task_store
 from .tasks import router as tasks_router
 from .tracing import configure_tracing, tracing_enabled
 
@@ -37,9 +41,15 @@ def health() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
-@app.get("/ready", response_model=HealthResponse)
-def ready() -> HealthResponse:
-    """Readiness probe — returns 200 when the service is ready to accept traffic."""
+@app.get("/ready", response_model=HealthResponse, responses={503: {"model": HealthResponse}})
+async def ready(
+    store: Annotated[TaskStore, Depends(get_task_store)],
+) -> HealthResponse | JSONResponse:
+    """Readiness probe — 200 when the database answers within 1 s, else 503."""
+    try:
+        await asyncio.wait_for(asyncio.to_thread(store.ping), timeout=1.0)
+    except (StorageUnavailable, TimeoutError):
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
     return HealthResponse(status="ready")
 
 

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+import sys
+from typing import Any, TextIO, cast
 
 import structlog
 from opentelemetry import trace
@@ -19,6 +20,16 @@ def add_trace_ids(logger: Any, method: str, event_dict: EventDict) -> EventDict:
     return event_dict
 
 
+class _LazyStderr:
+    """File-like that resolves ``sys.stderr`` at write time, so replaced streams work."""
+
+    def write(self, data: str) -> int:
+        return sys.stderr.write(data)
+
+    def flush(self) -> None:
+        sys.stderr.flush()
+
+
 def configure_logging(level: str = "INFO") -> None:
     """Configure structured JSON logging for the application."""
     structlog.configure(
@@ -32,5 +43,5 @@ def configure_logging(level: str = "INFO") -> None:
         ],
         wrapper_class=structlog.make_filtering_bound_logger(logging.getLevelName(level)),
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(),
+        logger_factory=structlog.PrintLoggerFactory(file=cast(TextIO, _LazyStderr())),
     )

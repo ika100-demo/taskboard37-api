@@ -1,4 +1,4 @@
-"""In-memory tasks: models, store and router."""
+"""Tasks: models, Postgres-backed store and router."""
 
 from __future__ import annotations
 
@@ -8,9 +8,12 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
+import psycopg
 import structlog
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StrictStr, StringConstraints, field_validator
+
+from .db import StorageUnavailable, connect, conninfo_from_env, ensure_schema
 
 logger = structlog.get_logger()
 
@@ -48,34 +51,72 @@ class Task(BaseModel):
     created_at: str
 
 
-class TaskStore:
-    """Process-local, thread-safe task list in creation order."""
+_TS_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
-    def __init__(self) -> None:
-        self._tasks: list[Task] = []
+
+class TaskStore:
+    """Postgres-backed task storage in insertion order (one connection per operation)."""
+
+    def __init__(self, conninfo: str) -> None:
+        self._conninfo = conninfo
+        self._schema_ready = False
         self._lock = threading.Lock()
 
+    def _ensure(self, conn: psycopg.Connection[tuple[Any, ...]]) -> None:
+        with self._lock:
+            if not self._schema_ready:
+                ensure_schema(conn)
+                self._schema_ready = True
+
     def add(self, data: TaskCreate) -> Task:
-        task = Task(
-            id=str(uuid.uuid4()),
+        task_id = uuid.uuid4()
+        created = datetime.now(UTC)
+        with connect(self._conninfo) as conn:
+            self._ensure(conn)
+            conn.execute(
+                "INSERT INTO tasks (id, title, due_date, created_at) VALUES (%s, %s, %s, %s)",
+                (
+                    task_id,
+                    data.title,
+                    date.fromisoformat(data.due_date) if data.due_date else None,
+                    created,
+                ),
+            )
+        return Task(
+            id=str(task_id),
             title=data.title,
             due_date=data.due_date,
-            created_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            created_at=created.strftime(_TS_FORMAT),
         )
-        with self._lock:
-            self._tasks.append(task)
-        return task
 
     def list(self) -> list[Task]:
-        with self._lock:
-            return self._tasks.copy()
+        with connect(self._conninfo) as conn:
+            self._ensure(conn)
+            rows = conn.execute(
+                "SELECT id, title, due_date, created_at FROM tasks ORDER BY seq"
+            ).fetchall()
+        return [
+            Task(
+                id=str(row[0]),
+                title=row[1],
+                due_date=row[2].isoformat() if row[2] is not None else None,
+                created_at=row[3].astimezone(UTC).strftime(_TS_FORMAT),
+            )
+            for row in rows
+        ]
 
     def clear(self) -> None:
-        with self._lock:
-            self._tasks.clear()
+        with connect(self._conninfo) as conn:
+            self._ensure(conn)
+            conn.execute("DELETE FROM tasks")
+
+    def ping(self) -> None:
+        with connect(self._conninfo) as conn:
+            self._ensure(conn)
+            conn.execute("SELECT 1")
 
 
-_store = TaskStore()
+_store = TaskStore(conninfo_from_env())
 
 
 def get_task_store() -> TaskStore:
@@ -85,13 +126,27 @@ def get_task_store() -> TaskStore:
 router = APIRouter()
 
 
+def _unavailable(exc: StorageUnavailable) -> HTTPException:
+    cause = exc.__cause__
+    logger.warning(
+        "task_storage_unavailable", error=type(cause).__name__ if cause else type(exc).__name__
+    )
+    return HTTPException(status_code=503, detail="Task storage unavailable")
+
+
 @router.post("/tasks", status_code=201, response_model=Task)
 def create_task(body: TaskCreate, store: Annotated[TaskStore, Depends(get_task_store)]) -> Task:
-    task = store.add(body)
+    try:
+        task = store.add(body)
+    except StorageUnavailable as exc:
+        raise _unavailable(exc) from exc
     logger.info("task_created", task_id=task.id)
     return task
 
 
 @router.get("/tasks", response_model=list[Task])
 def list_tasks(store: Annotated[TaskStore, Depends(get_task_store)]) -> list[Task]:
-    return store.list()
+    try:
+        return store.list()
+    except StorageUnavailable as exc:
+        raise _unavailable(exc) from exc
