@@ -135,3 +135,4 @@ Keep the TaskStore seam of spec 001's design (add/list/clear behind get_task_sto
 - 2026-12-07 approved
 - 2026-12-07 building
 - 2026-12-07 done
+- 2026-12-07 amended (system-ship decision, no criterion changed): structlog logs go to stderr (lazy stream in logging_config.py) so the process's stdout stays clean; tests/test_log_trace.py reads stderr
