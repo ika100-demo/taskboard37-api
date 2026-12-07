@@ -241,6 +241,10 @@ def pg_forwarder(postgres_url: str) -> Iterator[Forwarder]:
     host = params.get("host") or "127.0.0.1"
     if str(host).startswith("/"):
         host = "127.0.0.1"
+    try:
+        make_store(postgres_url).clear()  # no tasks left over from an earlier test
+    except AssertionError:
+        pass  # the store is not built yet: the test itself fails on it
     forwarder = Forwarder(str(host), int(params.get("port") or 5432))
     forwarder.open()
     try:
