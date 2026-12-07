@@ -25,7 +25,7 @@ As an API client, I want to list all tasks, so that I can show what is recorded.
 - **AC-001.3** Given the service is running, when a client sends `POST /tasks` whose `title` is missing, not a string, empty or only whitespace after trimming, or longer than 200 characters after trimming, then the response is `422` with an error naming the field `title`, and no task is added to the list.
 - **AC-001.4** Given the service is running, when a client sends `POST /tasks` with a `due_date` that is not a calendar date in the form `YYYY-MM-DD` (for example `"15.01.2027"`, `"2027-02-30"` or `"2027-01-15T10:00:00"`), then the response is `422` with an error naming the field `due_date`, and no task is added to the list.
 - **AC-001.5** Given tasks A, B and C were created in that order, when a client sends `GET /tasks`, then the response is `200` with a JSON array of exactly these three tasks in creation order (A, B, C), each with the same `id`, `title`, `due_date` and `created_at` that its create response returned. (smoke)
-- **AC-001.6** Given no task has been created since the service started, when a client sends `GET /tasks`, then the response is `200` with an empty JSON array `[]`.
+- ~~**AC-001.6**~~ superseded by AC-002.1 on 2026-12-07: Given no task has been created since the service started, when a client sends `GET /tasks`, then the response is `200` with an empty JSON array `[]`.
 - **AC-001.7** Given a client sends `POST /tasks` with a title that has leading or trailing whitespace (`"  Buy milk  "`), when the task is created, then the stored and returned `title` is `"Buy milk"`.
 
 ## Non-goals
@@ -60,3 +60,4 @@ As an API client, I want to list all tasks, so that I can show what is recorded.
 - 2026-12-07 approved
 - 2026-12-07 building
 - 2026-12-07 done
+- 2026-12-07 AC-001.6 superseded by AC-002.1
