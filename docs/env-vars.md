@@ -15,7 +15,7 @@ Tasks are stored in Postgres (table `tasks`, created by the service on first use
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | _(unset — libpq `PG*` variables are used)_ | Connection string, e.g. `postgresql://user:password@host:5432/dbname`; injected by the system. A `postgresql+<driver>://` scheme is rewritten to `postgresql://`. Never logged. |
+| `DATABASE_URL` | _(unset — libpq `PG*` variables are used)_ | Connection string, e.g. `postgresql://user:password@host:5432/dbname`; injected by the system. A `postgresql+<driver>://` scheme is rewritten to `postgresql://`. Never logged. <!-- pragma: allowlist secret --> |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | _(libpq defaults)_ | Standard libpq variables, read when `DATABASE_URL` is unset or empty. |
 
 ## Observability
