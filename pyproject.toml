@@ -14,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "structlog>=24.4",
     "prometheus-client>=0.21",
+    "psycopg[binary]>=3.2",
     "opentelemetry-sdk>=1.27",
     "opentelemetry-exporter-otlp>=1.27",
     "opentelemetry-instrumentation-fastapi>=0.48b0",
