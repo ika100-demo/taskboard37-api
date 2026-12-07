@@ -1,7 +1,7 @@
 ---
 spec_id: 002-keep-tasks-in-postgres
 title: Keep tasks in Postgres
-status: building
+status: done
 priority: P1
 shape: service-python
 parent: ika100-demo/taskboard37-gitops:001-persistent-tasks-in-postgres-with-a-web
@@ -134,3 +134,4 @@ Keep the TaskStore seam of spec 001's design (add/list/clear behind get_task_sto
 - 2026-12-07 created from the system plan, with its criteria (spec 147)
 - 2026-12-07 approved
 - 2026-12-07 building
+- 2026-12-07 done
