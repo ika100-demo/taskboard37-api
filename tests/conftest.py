@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import os
 import shutil
 import socket
@@ -11,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -30,6 +32,25 @@ def free_port() -> int:
 def closed_port_url() -> str:
     """A conninfo whose connections are refused (nothing listens on its port)."""
     return f"postgresql://postgres@127.0.0.1:{free_port()}/postgres"
+
+
+def make_store(conninfo: str) -> Any:
+    """Build a Postgres-backed TaskStore; fails clearly while the store has no conninfo."""
+    from taskboard37_api.tasks import TaskStore
+
+    params = inspect.signature(TaskStore).parameters
+    assert params, "TaskStore must take a Postgres conninfo (spec 002): it takes no argument"
+    return TaskStore(conninfo)
+
+
+class _MissingStore:
+    """Stand-in for a TaskStore that cannot take a conninfo yet: every use fails."""
+
+    def __init__(self, message: str) -> None:
+        self._message = message
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(self._message)
 
 
 @pytest.fixture(scope="session")
@@ -87,10 +108,16 @@ def postgres_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 @pytest.fixture()
 def task_store(postgres_url: str) -> Iterator[object]:
     """A fresh, empty Postgres-backed task store wired into the app for one test."""
-    from taskboard37_api.tasks import TaskStore, get_task_store
+    from taskboard37_api.tasks import get_task_store
 
-    store = TaskStore(postgres_url)
-    store.clear()
+    try:
+        store = make_store(postgres_url)
+    except AssertionError as missing:
+        # Keep the failure inside the test body (not in setup): the store is a stand-in
+        # that fails with the same assertion as soon as the app or the test uses it.
+        store = _MissingStore(str(missing))
+    else:
+        store.clear()
     app.dependency_overrides[get_task_store] = lambda: store
     try:
         yield store
