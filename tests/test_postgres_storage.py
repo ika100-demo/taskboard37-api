@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 import time
 
 from fastapi.testclient import TestClient
@@ -118,6 +122,52 @@ def test_down_at_start_then_up_no_restart(client, pg_forwarder, use_store):  # A
     assert client.get("/ready").status_code == 200
     created = _create(client, "after the outage")
     assert created in _list(client)
+
+
+_START_CHILD = """
+import json, sys
+from fastapi.testclient import TestClient
+from taskboard37_api.main import app
+
+with TestClient(app) as c:  # real startup, default store from DATABASE_URL, no override
+    print(json.dumps([c.get("/health").status_code, c.get("/ready").status_code]), flush=True)
+    sys.stdin.readline()
+    ready = c.get("/ready").status_code
+    created = c.post("/tasks", json={"title": "after"}).status_code
+    titles = [t["title"] for t in c.get("/tasks").json()]
+    print(json.dumps([ready, created, titles]), flush=True)
+"""
+
+
+def test_real_startup_with_unreachable_database_url(pg_forwarder):  # AC-002.5
+    pg_forwarder.close()
+    env = {**os.environ, "DATABASE_URL": pg_forwarder.url}
+    child = subprocess.Popen(
+        [sys.executable, "-c", _START_CHILD],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    try:
+        line = child.stdout.readline()
+        assert line, "the process must start and keep running with the database down"
+        health, ready = json.loads(line)
+        assert health == 200
+        assert ready == 503
+
+        pg_forwarder.open()  # the database becomes reachable, no restart
+        child.stdin.write("go\n")
+        child.stdin.flush()
+        line = child.stdout.readline()
+        assert line, "the process must keep running"
+        ready, created, titles = json.loads(line)
+        assert ready == 200
+        assert created == 201
+        assert titles == ["after"]
+    finally:
+        child.kill()
+        child.wait()
 
 
 def test_failed_create_is_not_stored(client, pg_forwarder, use_store):  # AC-002.6
