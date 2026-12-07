@@ -10,6 +10,7 @@ tasks:
     covers: []
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t2
     title: Postgres-backed TaskStore, 503 on storage failure, database-aware /ready
     files: [src/taskboard37_api/db.py, src/taskboard37_api/tasks.py, src/taskboard37_api/main.py, docs/env-vars.md]
